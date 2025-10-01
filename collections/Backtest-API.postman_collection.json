@@ -1,0 +1,127 @@
+{
+  "info": {
+    "name": "Backtest API",
+    "_postman_id": "e2f3fdb4-42aa-4d4f-8b7e-b32b7a77d123",
+    "description": "Coleção de requests para testar a API de Trading Algorítmico / Backtests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Listar Backtests",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/backtests",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "backtests"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Executar Backtest",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ticker\": \"PETR4.SA\",\n  \"start_date\": \"2021-01-01\",\n  \"end_date\": \"2021-12-31\",\n  \"strategy_type\": \"sma_cross\",\n  \"strategy_params\": {\"fast\": 50, \"slow\": 200},\n  \"initial_cash\": 100000,\n  \"commission\": 0.001,\n  \"timeframe\": \"1d\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/backtests/run",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "backtests",
+            "run"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Resultados de um Backtest",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/backtests/{{backtestId}}/results",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "backtests",
+            "{{backtestId}}",
+            "results"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Atualizar Indicadores",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"ticker\": \"PETR4.SA\",\n  \"indicators\": [\"sma\", \"rsi\"]\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/data/indicators/update",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "data",
+            "indicators",
+            "update"
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "backtestId",
+      "value": "1"
+    }
+  ]
+}
