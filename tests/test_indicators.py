@@ -1,35 +1,48 @@
 import pandas as pd
 from app.core import indicators
-from app.db import models
 
 
 class DummyDB:
-    """Simula sessão SQLAlchemy mínima"""
-
     def __init__(self):
-        self.symbols = [models.Symbol(id=1, ticker="TEST", name="Test")]
-        self._merged = []
-        self._committed = False
+        self.symbols = {}
+        self.indicators = []
+        self.committed = False
 
     def query(self, model):
         class Q:
-            def __init__(self, symbols): self._symbols = symbols
+            def __init__(self, outer):
+                self.outer = outer
+                self._model = model
 
-            def all(self): return self._symbols
+            def filter(self, cond):
+                # intercepta filtro por ticker
+                if model.__name__ == "Symbol":
+                    ticker_value = str(cond.right.value) if hasattr(cond, "right") else None
+                    self._filtered = [
+                        s for s in self.outer.symbols.values()
+                        if not ticker_value or s.ticker == ticker_value
+                    ]
+                else:
+                    self._filtered = []
+                return self
 
-            def filter(self, cond): return self
+            def first(self):
+                return self._filtered[0] if self._filtered else None
 
-            def first(self): return self._symbols[0]
+            def all(self):
+                return list(self.outer.symbols.values())
 
-        return Q(self.symbols)
+        return Q(self)
 
-    def merge(self, obj):
-        self._merged.append(obj)
+    def execute(self, stmt):
+        self.indicators.append(stmt)
+        return stmt
 
     def commit(self):
-        self._committed = True
+        self.committed = True
 
-    def close(self): pass
+    def close(self):
+        pass
 
 
 def test_update_indicators(monkeypatch):
@@ -43,23 +56,51 @@ def test_update_indicators(monkeypatch):
         "volume": [100] * 30
     })
     monkeypatch.setattr(indicators, "fetch_ohlcv", lambda *args, **kwargs: df)
+
     db = DummyDB()
+
+    db.symbols["TEST"] = type("Symbol", (), {"id": 1, "ticker": "TEST"})()
+
     indicators.update_indicators(db, "TEST")
-    assert db._committed
-    assert any(isinstance(x, models.Indicator) for x in db._merged)
+
+    assert db.committed is True
+    assert len(db.indicators) > 0
 
 
 def test_update_indicators_empty(monkeypatch):
-    monkeypatch.setattr(indicators, "fetch_ohlcv", lambda *args, **kwargs: pd.DataFrame())
+    # Mock fetch_ohlcv para retornar DF vazio
+    monkeypatch.setattr(indicators, "fetch_ohlcv", lambda *a, **k: pd.DataFrame())
+
     db = DummyDB()
     indicators.update_indicators(db, "TEST")
-    assert db._committed is False  # nada a commitar
+
+    # Não deve ter commit nem inserts
+    assert db.committed is False
+    assert len(db.indicators) == 0
 
 
 def test_update_indicators_for_all(monkeypatch):
+    df = pd.DataFrame({
+        "date": pd.date_range("2021-01-01", periods=25, freq="D"),
+        "open": range(25),
+        "high": range(25),
+        "low": range(25),
+        "close": range(25),
+        "volume": [100] * 25
+    })
+    monkeypatch.setattr(indicators, "fetch_ohlcv", lambda *a, **k: df)
+
+    # Dummy DB com dois símbolos
     db = DummyDB()
-    called = {}
+    db.symbols = {
+        "T1": type("Symbol", (), {"id": 1, "ticker": "T1"})(),
+        "T2": type("Symbol", (), {"id": 2, "ticker": "T2"})(),
+    }
+
+    # monkeypatch SessionLocal para retornar DummyDB
     monkeypatch.setattr(indicators, "SessionLocal", lambda: db)
-    monkeypatch.setattr(indicators, "update_indicators", lambda db, ticker: called.setdefault("ok", True))
+
     indicators.update_indicators_for_all()
-    assert called["ok"] is True
+
+    assert db.committed is True
+    assert len(db.indicators) > 0
