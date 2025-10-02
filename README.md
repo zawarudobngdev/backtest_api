@@ -9,59 +9,79 @@ API REST para backtests de estratégias de trading em ações, com execução as
 - **Banco de dados** (PostgreSQL) com migrações via Alembic.
 - **Seed mínimo** de tickers para facilitar o start.
 - API com endpoints:
-  - `POST /api/backtests/run` – executa um novo backtest.
-  - `GET /api/backtests/` - recupera todos os backtests.
+  - `POST /api/backtests/run` – dispara um novo backtest.
+  - `GET /api/backtests` – lista backtests com paginação e filtros.
   - `GET /api/backtests/{backtest_id}/results` – recupera resultados e métricas.
-  - `POST /api/data/indicator/update` - atualiza indicators.
+  - `POST /api/data/indicator/update` – força atualização de indicadores para um ticker.
+  - `GET /health` – status do serviço e do banco.
 - **Testes automáticos** com cobertura (pytest + coverage).
-- **Visualização**: notebook com gráficos de preço + sinais de compra/venda, curva de equity, distribuição de retornos e drawdown.
+- **Visualização** com notebooks (equity curve, drawdown, trades, etc.).
 
 ---
 
-## 1. Requisitos
+## Requisitos
 
-- Docker e Docker Compose (recomendado).
-- Ou Python 3.11+ com `pip` e PostgreSQL (opcional, se não usar Docker).
+- Docker (recomendado).
+- Ou Python 3.11+ com `pip` e PostgreSQL.
 
 ---
 
-## 2. Instalação e Execução
+## 1. Clone do repositório
+
+```bash
+git clone https://github.com/zawarudobngdev/backtest_api.git
+```
+
+---
+
+## 2. Configuração de Ambiente
+
+### Variáveis de ambiente
+
+Na raiz do projeto há um arquivo .env.example.
+Crie o seu .env copiando o modelo e ajustando valores:
+
+```bash
+cp .env.example .env
+```
+
+Principais variáveis:
+
+- DATABASE_URL – string de conexão PostgreSQL.
+
+---
+
+## 3. Instalação e Execução
 
 ### Via Docker (recomendado)
 
 ```bash
-git clone https://github.com/zawarudobngdev/backtest_api.git
 cd backtest-api
-docker-compose build --no-cache
+docker-compose build
 docker-compose up
 ```
 
 API estará disponível em: **http://localhost:8000/docs**
 
-### Ambiente local (opcional)
-
-```bash
-python -m venv .venv
-source .venv/bin/activate   # Linux/Mac
-# .venv\Scripts\activate    # Windows
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload
-```
-
 ---
 
-## 3. Banco de Dados e Seed
+## 4. Banco de Dados e Seed
 
 A aplicação usa Alembic para migrações.
 
-Rodar migrações:
+1. Primeiro inicialize o banco de dados:
+
+```bash
+docker-compose exec app python -m app.db.init_db
+```
+
+2. Rodar migrações Alembic:
 
 ```bash
 docker-compose exec app alembic upgrade head
 ```
 
-Rodar seed mínimo (ex.: cadastro de tickers básicos):
+3. Rodar seed mínimo (cadastro de tickers básicos):
 
 ```bash
 docker-compose exec app python -m scripts.seed_minimo
@@ -71,7 +91,8 @@ O script insere tickers como `PETR4.SA` e `VALE3.SA` para testes iniciais.
 
 ---
 
-## 4. Uso da API
+## 5. Uso da API
+
 Coleção de requisições para Postman/Thunder Client disponível em  `/collections/backtest_api_collection.json`.
 
 ### Exemplo de Payload (POST /api/backtests/run)
@@ -135,7 +156,7 @@ Coleção de requisições para Postman/Thunder Client disponível em  `/collect
 
 ---
 
-## 5. Testes e Cobertura
+## 6. Testes e Cobertura
 
 Rodar os testes:
 
@@ -149,11 +170,11 @@ Rodar com relatório de cobertura (gera HTML em `htmlcov`):
 docker-compose exec app pytest --cov=app --cov-report=html
 ```
 
-Abra `htmlcov/index.html` no navegador para visualizar.
+Abra `htmlcov/index.html` para visualizar.
 
 ---
 
-## 6. Visualização
+## 7. Visualização
 
 Na pasta `notebooks/` há o notebook que gera:
 
@@ -168,22 +189,25 @@ Execute com:
 docker-compose exec app jupyter notebook --ip 0.0.0.0 --port 8888 --no-browser --allow-root
 ```
 
-Ou localmente:
+---
 
-```bash
-jupyter notebook notebooks/visualization_example.ipynb
-```
+## 8. Troubleshooting rápido
+
+- Alembic falha com erro de conexão: certifique-se que docker-compose up levantou o 
+Postgres e que você executou `python -m app.db.init_db` antes de `alembic upgrade head`.
+- Backtest retorna 200 mas log mostra erro do engine (Backtrader IndexError): verifique se o período de dados é suficiente para os indicadores (use datas mais longas ou parâmetros menores).
+- Indicadores duplicados ao atualizar: o endpoint de indicadores tenta upsert — se há constraint violation, verifique se as colunas/chaves únicas estão consistentes com o schema do DB e se a migration correta foi aplicada.
 
 ---
 
-## 7. Estrutura do Projeto
+## 9. Estrutura do Projeto
 
 ```
 backtest-api/
 ├─ app/
 │   ├─ api/                 # Endpoints FastAPI
 │   ├─ core/                # Lógica de backtest, estratégias, serviços
-│   ├─ db/                  # Models, Base, Migrations
+│   ├─ db/                  # Models, Base, Session
 │   └─ main.py              # Ponto de entrada FastAPI
 │
 ├─ tests/                   # Testes pytest
@@ -191,15 +215,16 @@ backtest-api/
 ├─ collections/             # Coleção Postman/Thunder Client
 ├─ scripts/seed_minimo.py   # Seed de tickers
 ├─ alembic/                 # Migrações
-└─ docker-compose.yml
+├─ docker-compose.yml       # Configuração docker-compose
+└─ .env.example             # Exemplo de configuração de ambiente
 ```
 
 ---
 
-## 8. Observações Importantes
+## 10. Observações Importantes
 
 - A API busca dados no Yahoo Finance. Se não houver preços locais, o backtest tentará baixar online.
 - Certifique-se de rodar o seed para que o ticker exista no banco antes de iniciar um backtest.
-- Métricas podem retornar `null` se não houver operações ou se os dados não permitirem cálculo (ex.: Sharpe com apenas um dia).
+- Métricas podem retornar `null` se não houver operações ou se os dados não permitirem cálculo.
 
 ---
